@@ -1,0 +1,12 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <Canvas Width="64" Height="64">
+    <Path Fill="#BDAAFF" Stroke="#29282C" StrokeLineJoin="Round" StrokeThickness="3.6"
+          Data="M8,13 L44,3 Q51,1 53,9 L62,43 Q63,49 57,51 L21,61 Q15,63 13,56 L3,21 Q1,15 8,13 Z"/>
+    <Path Fill="#FFDD60" Stroke="#29282C" StrokeLineJoin="Round" StrokeThickness="3.6"
+          Data="M13,10 L48,10 Q55,10 55,17 V43 L38,59 H13 Q6,59 6,52 V17 Q6,10 13,10 Z"/>
+    <Path Fill="#FFF8D6" Stroke="#29282C" StrokeLineJoin="Round" StrokeThickness="3.6"
+          Data="M38,59 V49 Q38,43 44,43 H55 Z"/>
+    <Path Stroke="#29282C" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+          Data="M18,24 H42 M18,34 H32"/>
+  </Canvas>
+</Viewbox>
