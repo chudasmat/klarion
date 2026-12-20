@@ -1,14 +1,14 @@
 Unicode true
 RequestExecutionLevel user
 ManifestDPIAware true
-SetCompressor /SOLID lzma
+SetCompressor /SOLID zlib
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 
 !getdllversion "..\dist\Klarion.exe" V_
 !define VERSION "${V_1}.${V_2}.${V_3}"
-Name "Klarion"
+Name "Klarion 2"
 BrandingText "Klarion"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "Klarion"
@@ -29,22 +29,22 @@ VIAddVersionKey "LegalCopyright" "Klarion"
   !define KEY "Software\KlarionTest-${TEST_ID}"
   OutFile "${ROOT}\Klarion-Test.exe"
 !else
-  !define LOCK "Local\Klarion.StickyNotes.v1"
-  !define APPDIR "$LOCALAPPDATA\Programs\Klarion"
-  !define MENU "$SMPROGRAMS\Klarion.lnk"
-  !define DESK "$DESKTOP\Klarion.lnk"
-  !define DATA "$LOCALAPPDATA\Klarion Notes"
-  !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Klarion"
+  !define LOCK "Local\Klarion.StickyNotes.v2"
+  !define APPDIR "$LOCALAPPDATA\Programs\Klarion 2"
+  !define MENU "$SMPROGRAMS\Klarion 2.lnk"
+  !define DESK "$DESKTOP\Klarion 2.lnk"
+  !define DATA "$LOCALAPPDATA\Klarion 2"
+  !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Klarion2"
   OutFile "..\dist\Klarion-Setup.exe"
 !endif
 
-!define MUI_ICON "..\build\Klarion.ico"
-!define MUI_UNICON "..\build\Klarion.ico"
+!define MUI_ICON "..\assets\Klarion.ico"
+!define MUI_UNICON "..\assets\Klarion.ico"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
-!define MUI_HEADERIMAGE_BITMAP "..\build\Header.bmp"
-!define MUI_HEADERIMAGE_UNBITMAP "..\build\Header.bmp"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "..\build\Finish.bmp"
+!define MUI_HEADERIMAGE_BITMAP "..\assets\Header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "..\assets\Header.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "..\assets\Finish.bmp"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Klarion.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Open Klarion"
 !define MUI_FINISHPAGE_TITLE "Klarion is ready"
@@ -126,7 +126,7 @@ Function un.Options
   ${NSD_CreateCheckbox} 0 45u 100% 18u "&Delete my notes, tags, settings and local backups"
   Pop $OptionBox
   ${NSD_Uncheck} $OptionBox
-  ${NSD_CreateLabel} 0 69u 100% 36u "Deletion is permanent. It affects only the Klarion library for the current Windows account."
+  ${NSD_CreateLabel} 0 69u 100% 36u "Deletion is permanent. Only Klarion 2 data is removed. A separate 1.x library stays intact and can be copied again on reinstall."
   Pop $0
   nsDialogs::Show
 FunctionEnd
@@ -174,7 +174,7 @@ Section "Klarion"
   ${ElseIf} $0 == 1
     Delete "${DESK}"
   ${EndIf}
-  WriteRegStr HKCU "${KEY}" "DisplayName" "Klarion"
+  WriteRegStr HKCU "${KEY}" "DisplayName" "Klarion 2"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Klarion.exe"
@@ -217,7 +217,7 @@ Section "Uninstall"
     !insertmacro RemoveLibraryFile "library.json.damaged"
     ${If} ${Errors}
       SetErrorLevel 1
-      Abort "Some library files could not be removed. Check the Klarion Notes folder."
+      Abort "Some library files could not be removed. Check the Klarion 2 folder."
     ${EndIf}
     RMDir "${DATA}"
   ${EndIf}

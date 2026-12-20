@@ -1,351 +1,290 @@
-using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Linq;
-using System.Windows;
-using System.Windows.Automation;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Threading;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Controls.Documents;
 
-namespace Klarion
+namespace Klarion;
+
+internal sealed partial class Board : Window
 {
-    internal sealed partial class Board : Window
+    readonly Session session;
+    Library data => session.Data;
+    bool night => data.DarkMode;
+    readonly Grid root = Rows("54,*");
+    readonly Grid home = Rows("78,52,*");
+    readonly TextBox search = new()
     {
-        readonly Session session;
-        readonly Library data;
-        readonly Grid shell = Ui.Rows(54, -1);
-        readonly Grid home = Ui.Rows(82, 52, -1, 46);
-        readonly TextBox search = new TextBox { FontSize = 14, VerticalContentAlignment = VerticalAlignment.Center };
-        readonly NoteGrid cards = new NoteGrid();
-        readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        readonly TextBlock status = Ui.Text("");
-        readonly StackPanel filters = Ui.Row();
-        readonly StackPanel tools = Ui.Row();
-        readonly List<Action> clocks = new List<Action>();
-        readonly Button settings, remove, privacy, maximise;
-        readonly string[] sortNames = { "Last edited", "Title", "Colour" };
-        string activeTag;
-        Grid preferences;
-        bool ready;
-        const double Pad = 32;
-
-        internal Board(Session session)
+        PlaceholderText = "Search notes",
+        Width = 215,
+        Height = 38,
+        CornerRadius = new CornerRadius(9),
+        FontSize = 14,
+        VerticalContentAlignment = VerticalAlignment.Center
+    };
+    readonly Grid tools = new() { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+    readonly Grid cards = new();
+    readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    int columns;
+    bool preferences;
+    internal string ActiveTag { get; private set; }
+    internal Board(Session s)
+    {
+        session = s;
+        Init(this, night);
+        Title = "Klarion";
+        Width = 908; Height = data.Notes.Count > 3 ? 705 : 508;
+        MinWidth = 660; MinHeight = 418;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        WindowDecorations = WindowDecorations.None;
+        Content = root;
+        scroll.Content = cards;
+        cards.Margin = new Thickness(24, 14, 24, 14);
+        scroll.SizeChanged += (_, _) => { if (CountColumns() != columns) Rebuild(); };
+        search.TextChanged += (_, _) => { scroll.ScrollToHome(); Rebuild(); };
+        AddHandler(KeyDownEvent, (_, e) =>
         {
-            this.session = session;
-            data = session.Data;
-            Title = "Klarion";
-            Icon = Ui.Logo;
-            Desktop.Frame(this);
-            Theme.Apply(this, data.DarkMode);
-            FontFamily = Ui.BodyFont;
-            this.Tint(BackgroundProperty, "Base").Tint(ForegroundProperty, Ui.Ink);
-            Width = Math.Min(900, SystemParameters.WorkArea.Width);
-            Height = Math.Min(data.Notes.Count > 3 ? 798 : 532, SystemParameters.WorkArea.Height - 20);
-            MinWidth = 646;
-            MinHeight = 425;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Content = shell;
-            var bar = shell.Add(new Grid { Background = Brushes.Transparent }, 0);
-            var logo = new Image { Source = Ui.Logo, Width = 30, Height = 30 };
-            RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
-            bar.Add(Ui.Row(logo, Ui.PageTitle("Klarion", 22).Space(9)).Left(), 0, 28);
-            settings = Ui.Tool("settings", "Settings  (Ctrl+,)", ShowSettings, 36, 20);
-            privacy = Ui.Tool("hidden", "Invisibility is on", ShowSettings);
-            maximise = Ui.Tool("max", "Maximise", ToggleMaximise, 40, 15);
-            var controls = Ui.Row(privacy, settings, Ui.Divider(),
-                Ui.Tool("minus", "Minimise", delegate { WindowState = WindowState.Minimized; }, 40, 18),
-                maximise, Ui.Tool("close", "Close library", Close, 40, 19));
-            bar.Add(controls.Right(), 0, 0, 0, 9);
-            Ui.Drag(this, bar, ToggleMaximise);
-            StateChanged += delegate {
-                bool full = WindowState == WindowState.Maximized;
-                maximise.Content = Art.Icon(full ? "restore" : "max", 15);
-                maximise.ToolTip = full ? "Restore" : "Maximise";
-                shell.Margin = new Thickness(full ? 7 : 0);
-            };
-            shell.Add(home, 1);
-            var heading = Ui.PageTitle("My notes", 38);
-            home.Add(heading.Left(), 0, Pad, 0, 0, 4);
-            var create = Ui.LabelButton("New note", CreateNote, "plus", true);
-            var searchBox = BuildSearch();
-            home.Add(Ui.Row(searchBox.Space(0, 12), create).Right(), 0, 0, 0, Pad);
-            home.Add(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Bottom }.Tint(Border.BackgroundProperty, Ui.Edge), 1);
-            var navigation = home.Add(new DockPanel(), 1, Pad, 0, Pad);
-            DockPanel.SetDock(tools, Dock.Right);
-            navigation.Children.Add(tools);
-            navigation.Children.Add(TagBar());
-            home.Add(new Border().Tint(Border.BackgroundProperty, "Dots"), 2);
-            home.Add(scroll, 2);
-            scroll.Content = cards;
-            cards.Margin = new Thickness(Pad - 9, 14, Pad - 9, 7);
-            var footer = home.Add(new Grid(), 3, Pad, 0, Pad - 4, 4);
-            status.FontSize = 12.5;
-            footer.Add(Ui.Row(Art.Icon("saved", 15, Ui.Muted), status.Space(6)).Left(), 0);
-            remove = Ui.Button(Ui.Text("Remove starter notes", 12.5, Ui.Muted), "Remove starter notes", session.ClearStarters);
-            remove.Padding = new Thickness(6, 0, 6, 0);
-            footer.Add(remove.Right(), 0);
-            PreviewKeyDown += Shortcuts;
-            var refreshTime = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-            refreshTime.Tick += delegate { if (IsVisible) foreach (var update in clocks) update(); };
-            refreshTime.Start();
-            ready = true;
-            UpdateStatus();
-            Rebuild();
-        }
-
-        Border BuildSearch()
-        {
-            var border = new Border { CornerRadius = new CornerRadius(9), Height = 38,
-                BorderThickness = new Thickness(1), Width = 225 }
-                .Tint(Border.BackgroundProperty, "Surface").Tint(Border.BorderBrushProperty, "InputEdge");
-            var field = new Grid();
-            field.Add(Art.Icon("search", 18, "Hint").Left(), 0, 11);
-            field.Add(Ui.Field(search, "Search notes"), 0, 36, 0, 30);
-            var clear = field.Add(Ui.Tool("close", "Clear search", delegate { search.Clear(); search.Focus(); }, 26, 15).Right(), 0, 0, 0, 3);
-            clear.Visibility = Visibility.Collapsed;
-            border.Child = field;
-            search.TextChanged += delegate {
-                clear.Visibility = search.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-                scroll.ScrollToHome();
-                Rebuild();
-            };
-            search.GotKeyboardFocus += delegate { border.Tint(Border.BorderBrushProperty, "InputFocus"); };
-            search.LostKeyboardFocus += delegate { border.Tint(Border.BorderBrushProperty, "InputEdge"); };
-            border.MouseLeftButtonDown += delegate { search.Focus(); };
-            return border;
-        }
-
-        internal void UpdateStatus()
-        {
-            status.Text = session.Status + (data.Invisible ? "    ·    Invisibility on" : "");
-            status.Tint(TextBlock.ForegroundProperty, session.Status == "Save failed" ? "Danger" : Ui.Muted);
-            privacy.Visibility = data.Invisible ? Visibility.Visible : Visibility.Collapsed;
-        }
-
-        protected override void OnClosing(CancelEventArgs e)
+            if (session.Hidden) { session.Keys(e); return; }
+            if (e.Key == Key.Escape) { if (preferences) Home(); else search.Clear(); }
+            else if (Primary(e.KeyModifiers) && e.Key == Key.F) { if (preferences) Home(); search.Focus(); search.SelectAll(); }
+            else if (Primary(e.KeyModifiers) && e.Key == Key.OemComma) { if (preferences) Home(); else Settings(); }
+            else { session.Keys(e); return; }
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        Closing += (_, e) =>
         {
             if (session.Quitting) return;
             e.Cancel = true;
-            if (session.Windows.Count == 0)
-                Dispatcher.BeginInvoke(new Action(session.Quit));
-            else
-            {
-                session.Flush();
-                ShowHome();
-                Hide();
-            }
-        }
+            if (session.Hidden || session.Stickies.Count == 0) Dispatcher.UIThread.Post(session.Quit);
+            else { session.Flush(); Hide(); }
+        };
+        Home();
+    }
 
-        void ToggleMaximise()
+    void Shell(Control page)
+    {
+        root.Children.Clear();
+        RequestedThemeVariant = night ? ThemeVariant.Dark : ThemeVariant.Light;
+        root.Background = Background = Base(night);
+        Foreground = Ink(night);
+        var bar = root.Put(new Grid { Background = Clear });
+        using var stream = AssetLoader.Open(new Uri("avares://Klarion/assets/Klarion.png"));
+        var logo = new Image { Source = new Bitmap(stream), Width = 30, Height = 30 };
+        bar.Put(Row(logo, Txt("Klarion", 22, Ink(night), Ui.Page).Pad(9)).Left().Pad(28));
+        var buttons = Row();
+        if (data.Invisible) buttons.Children.Add(Tool("hidden", "Invisibility on", Settings, night));
+        buttons.Children.Add(Tool("settings", "Settings", () => { if (preferences) Home(); else Settings(); }, night, 36, preferences, 20));
+        buttons.Children.Add(new Border { Height = 18, Width = 1, Background = Edge(night) }.Pad(10, 0, 10));
+        buttons.Children.Add(Tool("minus", "Minimise", () => WindowState = WindowState.Minimized, night, 38));
+        void Maximise() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        buttons.Children.Add(Tool("max", "Maximise or restore", Maximise, night, 38, size: 15));
+        buttons.Children.Add(Tool("close", "Close library", Close, night, 38));
+        bar.Put(buttons.Right().Pad(0, 0, 10));
+        bar.DoubleTapped += (_, _) => Maximise();
+        Drag(this, bar);
+        root.Put(page, 1);
+        var grip = new Border
         {
-            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-        }
+            Width = 18,
+            Height = 18,
+            Background = Clear,
+            Child = Art.Icon("resize", Sub(night), 12),
+            Cursor = new Cursor(StandardCursorType.BottomRightCorner),
+            VerticalAlignment = VerticalAlignment.Bottom
+        };
+        grip.PointerPressed += (_, e) => BeginResizeDrag(WindowEdge.SouthEast, e);
+        root.Put(grip.Right(), 1);
+    }
 
-        void Shortcuts(object sender, KeyEventArgs e)
+    internal void Shelter()
+    {
+        preferences = true;
+        root.Children.Clear();
+        var panel = new StackPanel
         {
-            if (e.Key == Key.Escape)
-            {
-                if (preferences != null) ShowHome();
-                else search.Clear();
-                e.Handled = true;
-            }
-            if (Keyboard.Modifiers != ModifierKeys.Control) return;
-            if (e.Key == Key.N) CreateNote();
-            else if (e.Key == Key.F) { ShowHome(); search.Focus(); search.SelectAll(); }
-            else if (e.Key == Key.OemComma) ShowSettings();
-            else if (e.Key == Key.Q) session.Quit();
-            else return;
-            e.Handled = true;
-        }
+            Spacing = 18,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        panel.Children.Add(Art.Icon("hidden", Sub(night), 34));
+        panel.Children.Add(Txt("Notes hidden", 30, Ink(night), Ui.Page));
+        panel.Children.Add(ActionButton("Show notes", session.ShowLibrary, night, true));
+        panel.Children.Add(ActionButton("Quit Klarion", session.Quit, night));
+        root.Put(panel, 1);
+    }
 
-        void Toolbar()
-        {
-            BuildFilters();
-            tools.Children.Clear();
-            var sort = MenuTrigger(Ui.Row(Art.Icon("sort", 16, Ui.Muted), Ui.Text(sortNames[data.Sort], 13, Ui.Muted).Space(6, 6),
-                Art.Icon("down", 13, Ui.Muted)), "Sort notes", delegate(StackPanel panel) {
-                for (int i = 0; i < sortNames.Length; i++)
-                {
-                    int mode = i;
-                    MenuItem(panel, data.Sort == i ? "check" : null, sortNames[i], delegate {
-                        data.Sort = mode; session.Changed(false); Rebuild();
-                    });
-                }
-            });
-            tools.Children.Add(sort);
-            tools.Children.Add(Ui.Divider());
-            var grid = Ui.Tool("grid", "Grid view", delegate { View(false); }, 33, 18, data.ListView ? Ui.Muted : Ui.Ink);
-            var list = Ui.Tool("list", "List view", delegate { View(true); }, 33, 18, data.ListView ? Ui.Ink : Ui.Muted);
-            (data.ListView ? list : grid).Tint(BackgroundProperty, "Selected");
-            tools.Children.Add(grid);
-            tools.Children.Add(list.Space(3));
-        }
+    internal void Home()
+    {
+        preferences = false;
+        if (search.Parent is Panel old) old.Children.Remove(search);
+        home.Children.Clear();
+        home.Put(Txt("My notes", 38, Ink(night), Ui.Page).Left().Pad(32));
+        home.Put(Row(search.Pad(0, 0, 12), ActionButton("New note", () => session.New(), night, true, "plus")).Right().Pad(0, 0, 32));
+        home.Put(tools.Pad(32, 0, 32), 1);
+        home.Put(new Border { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, Background = Edge(night) }, 1);
+        home.Put(new DotField(night), 2);
+        home.Put(scroll, 2);
+        Shell(home);
+        Rebuild();
+    }
 
-        void View(bool list)
+    sealed class DotField(bool dark) : Control
+    {
+        public override void Render(DrawingContext dc)
         {
-            data.ListView = list;
-            session.Changed(false);
-            scroll.ScrollToHome();
-            Rebuild();
-        }
-
-        Button MenuTrigger(UIElement child, string label, Action<StackPanel> build)
-        {
-            Button button = null;
-            button = Ui.Button(child, label, delegate {
-                var panel = new StackPanel();
-                var border = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
-                    Padding = new Thickness(5), Child = panel }
-                    .Tint(Border.BackgroundProperty, "Surface").Tint(Border.BorderBrushProperty, "InputEdge");
-                Theme.Apply(border, data.DarkMode);
-                TextElement.SetFontFamily(border, Ui.BodyFont);
-                var popup = new Popup { PlacementTarget = button, Placement = PlacementMode.Bottom,
-                    StaysOpen = false, AllowsTransparency = true, VerticalOffset = 3, Child = border };
-                build(panel);
-                panel.AddHandler(Button.ClickEvent, new RoutedEventHandler(delegate { popup.IsOpen = false; }), true);
-                popup.PreviewKeyDown += delegate(object s, KeyEventArgs e) { if (e.Key == Key.Escape) popup.IsOpen = false; };
-                popup.IsOpen = true;
-                panel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
-            });
-            button.ToolTip = label;
-            return button;
-        }
-
-        static void MenuItem(StackPanel panel, string icon, string text, Action action, string colour = Ui.Ink)
-        {
-            var row = Ui.Row(icon == null ? (UIElement)new Border { Width = 16 } : Art.Icon(icon, 16, colour),
-                Ui.Text(text, 13.5, colour).Space(10));
-            var b = Ui.Button(row, text, action, 162, 35);
-            b.HorizontalContentAlignment = HorizontalAlignment.Left;
-            b.Padding = new Thickness(10, 0, 0, 0);
-            panel.Children.Add(b);
-        }
-
-        internal void Rebuild()
-        {
-            if (!ready) return;
-            Toolbar();
-            remove.Visibility = data.Notes.Any(n => n.Starter) ? Visibility.Visible : Visibility.Collapsed;
-            cards.Children.Clear();
-            clocks.Clear();
-            var results = data.Visible(activeTag, search.Text.Trim()).ToList();
-            foreach (var note in results) cards.Children.Add(Card(note));
-            if (results.Count == 0)
-            {
-                bool searching = !String.IsNullOrWhiteSpace(search.Text);
-                string title = searching ? "No matching notes" :
-                    activeTag != null ? "No notes with this tag" : "Room for an idea";
-                string hint = searching ? "Try a different word or clear the search." :
-                    activeTag != null ? "Create a note here or choose existing notes to tag." : "Choose New note or press Ctrl+N to get started.";
-                var empty = Ui.Rows(70, 40, 28, 46);
-                empty.Add(Art.Doodle(5, 78).Middle(), 0);
-                empty.Add(Ui.PageTitle(title, 28).Middle(), 1);
-                empty.Add(Ui.Text(hint, 14, Ui.Muted).Middle(), 2);
-                if (!searching && activeTag != null)
-                    empty.Add(Ui.LabelButton("Choose notes", EditActiveTag, "tag").Middle(), 3);
-                cards.Children.Add(empty);
-            }
-            cards.SingleColumn = data.ListView || results.Count == 0;
-            cards.ItemHeight = results.Count == 0 ? 190 : data.ListView ? 94 : 264;
-            cards.InvalidateMeasure();
-        }
-
-        Button Card(Note note)
-        {
-            bool list = data.ListView, doodle = note.Doodle > 0;
-            var grid = new Grid();
-            var face = Ui.Button(grid, note.Heading, delegate { session.Open(note); }, Double.NaN, Double.NaN);
-            Theme.Apply(face, note.Colour == Palette.Charcoal);
-            face.Style = (Style)Application.Current.FindResource("Paper");
-            face.VerticalAlignment = VerticalAlignment.Stretch;
-            face.Margin = new Thickness(9, list ? 5 : 9, 9, list ? 5 : 9);
-            face.Background = Ui.Brush(Palette.Paper[note.Colour]);
-            if (doodle)
-            {
-                var art = Art.Doodle(note.Doodle, list ? 52 : 73);
-                art.VerticalAlignment = list ? VerticalAlignment.Center : VerticalAlignment.Top;
-                grid.Add(art, 0, 18, list ? 0 : 18);
-            }
-            double left = list && doodle ? 86 : 21;
-            bool paragraph = String.IsNullOrWhiteSpace(note.Title) && note.Heading.Length > 24;
-            var heading = Ui.Heading(note.Heading, list ? 17 : 20);
-            heading.VerticalAlignment = VerticalAlignment.Top;
-            double y = list ? 13 : doodle ? 78 : 17;
-            if (!paragraph) grid.Add(heading, 0, left, y, list ? 225 : doodle ? 17 : 53);
-            var body = Ui.Text(paragraph ? note.Body.Trim() : note.Preview, list ? 14 : 14.5, "PaperText");
-            body.TextWrapping = list && !paragraph ? TextWrapping.NoWrap : TextWrapping.Wrap;
-            body.LineHeight = 21;
-            body.VerticalAlignment = VerticalAlignment.Top;
-            body.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-            body.MaxHeight = list ? (paragraph ? 44 : 22) : doodle ? 116 : 176;
-            grid.Add(body, 0, left, y + (paragraph ? 0 : list ? 29 : 36),
-                list ? 225 : paragraph && !doodle ? 52 : 20, list ? 8 : 48);
-            var time = Ui.Text("", 12.5, "PaperTime");
-            Action update = delegate { time.Text = Ui.Time(note.Edited); };
-            clocks.Add(update);
-            update();
-            time.ToolTip = DateTimeOffset.FromUnixTimeMilliseconds(note.Edited).LocalDateTime.ToString("f");
-            var actions = new Grid { Height = 32, VerticalAlignment = list ? VerticalAlignment.Center : VerticalAlignment.Bottom };
-            grid.Add(actions, 0, list ? 0 : 20, 0, 13, list ? 0 : 12);
-            var tagButton = TagButton(note);
-            if (list) actions.Add(tagButton.Right(), 0, 0, 0, 102);
-            else actions.Add(note.Tags.Count == 0 ? tagButton.Right() : tagButton.Left(), 0, 0, 0, 68);
-            if (note.Tags.Count == 0)
-            {
-                if (list) actions.Add(time.Right(), 0, 0, 0, 140);
-                else actions.Add(time.Left(), 0, 0, 0, 102);
-            }
-            var pin = Ui.Tool("pin", note.Pinned ? "Unpin" : "Pin on top", delegate { session.Pin(note); }, 32, 19);
-            if (note.Pinned) pin.Content = Art.Icon("pin", 19, Ui.Ink, true);
-            if (list) actions.Add(pin.Right(), 0, 0, 0, 68);
-            else
-            {
-                pin.VerticalAlignment = VerticalAlignment.Top;
-                grid.Add(pin.Right(), 0, 0, 13, 13);
-            }
-            var pop = Ui.Tool(note.Open ? "desktop" : "out", note.Open ? "Bring to front" : "Pop out onto desktop",
-                delegate { session.Open(note); }, 32, 17);
-            if (note.Open) pop.Tint(BackgroundProperty, "PaperActive");
-            var menu = MenuTrigger(Art.Icon("more", 19), "More options", delegate(StackPanel panel) {
-                if (note.Open) MenuItem(panel, "close", "Close on desktop", delegate { session.Windows[note].Close(); });
-                else MenuItem(panel, "out", "Pop out", delegate { session.Open(note); });
-                MenuItem(panel, "tag", "Edit tags", delegate { session.EditTags(this, note); });
-                MenuItem(panel, "copy", "Duplicate", delegate { session.New(note); });
-                MenuItem(panel, "trash", "Delete note", delegate { session.Delete(note, this); }, "Danger");
-            });
-            menu.Width = 32;
-            actions.Add(Ui.Row(pop, menu.Space(2)).Right(), 0);
-            return face;
+            var brush = Paint(dark ? "#23B8B9CC" : "#1970665C");
+            for (int x = 9; x < Bounds.Width; x += 19)
+                for (int y = 9; y < Bounds.Height; y += 19) dc.DrawEllipse(brush, null, new Point(x, y), .87, .87);
         }
     }
 
-    // The ScrollViewer measures twice when its scrollbar appears. Choose columns
-    // from the space it actually offers, including at fractional DPI scales.
-    internal sealed class NoteGrid : Panel
+    void Filters()
     {
-        internal bool SingleColumn;
-        internal double ItemHeight;
-        int columns = 1;
-
-        protected override Size MeasureOverride(Size available)
+        tools.Children.Clear();
+        var tabs = Row();
+        Button active = null;
+        void Add(string tag)
         {
-            columns = SingleColumn ? 1 : Math.Max(1, (int)(available.Width / 251));
-            var cell = new Size(available.Width / columns, ItemHeight);
-            foreach (UIElement child in InternalChildren) child.Measure(cell);
-            return new Size(available.Width, Math.Ceiling((double)InternalChildren.Count / columns) * ItemHeight);
+            var caption = tag ?? "All notes";
+            var b = Btn(Txt(caption, 14, ActiveTag == tag ? Ink(night) : Sub(night), strong: ActiveTag == tag).Pad(12, 0, 12),
+                caption, () => { ActiveTag = tag; scroll.ScrollToHome(); Rebuild(); }, tip: false);
+            b.MaxWidth = 160;
+            if (ActiveTag == tag) { active = b; b.Background = Tint(night); }
+            tabs.Children.Add(b);
+            if (ActiveTag == tag && tag != null) tabs.Children.Add(Tool("edit", "Edit tag", () => EditTag(tag), night, 27, size: 15));
         }
-
-        protected override Size ArrangeOverride(Size size)
+        Add(null);
+        foreach (var tag in data.Tags) Add(tag);
+        var track = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto"), HorizontalAlignment = HorizontalAlignment.Left };
+        var view = new ScrollViewer
         {
-            double width = size.Width / columns;
-            for (int i = 0; i < InternalChildren.Count; i++)
-                InternalChildren[i].Arrange(new Rect(i % columns * width, i / columns * ItemHeight, width, ItemHeight));
-            return size;
+            Content = tabs,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden
+        };
+        var left = Tool("left", "Previous tags", () => view.Offset = new Vector(view.Offset.X - 138, 0), night, 24);
+        var right = Tool("right", "More tags", () => view.Offset = new Vector(view.Offset.X + 138, 0), night, 24);
+        track.Put(left); track.Put(view, 0, 1); track.Put(right, 0, 2);
+        track.Put(Tool("plus", "Create tag", () => EditTag(null), night), 0, 3);
+        left.IsVisible = right.IsVisible = false;
+        view.ScrollChanged += (_, _) => left.IsVisible = right.IsVisible = view.Extent.Width > view.Viewport.Width + 1;
+        tools.Put(track.Pad(0, 0, 10));
+        Dispatcher.UIThread.Post(() => active?.BringIntoView(), DispatcherPriority.Loaded);
+        string[] sorts = ["Last edited", "Title", "Colour"];
+        var sort = Btn(Row(Art.Icon("sort", Sub(night), 16), Txt(sorts[data.Sort], 13, Sub(night)).Pad(6, 0, 6),
+            Art.Icon("down", Sub(night), 13)), "Sort notes", () =>
+            {
+                var list = new StackPanel { Spacing = 5 };
+                var w = Dialog(this, "Sort notes", list);
+                foreach (string name in sorts)
+                    list.Children.Add(ActionButton(name, () => { data.Sort = Array.IndexOf(sorts, name); w.Close(); Change(); },
+                        night, sorts[data.Sort] == name, sorts[data.Sort] == name ? "check" : null));
+                Present(w, this);
+            }, 127);
+        tools.Put(Row(sort, new Border { Height = 18, Width = 1, Background = Edge(night) }.Pad(8, 0, 8),
+            Tool("grid", "Grid view", () => { data.ListView = false; Change(); }, night, 33, !data.ListView),
+            Tool("list", "List view", () => { data.ListView = true; Change(); }, night, 33, data.ListView)).Right(), 0, 1);
+    }
+
+    void Change() { session.Changed(false); Rebuild(); }
+    int CountColumns() => data.ListView ? 1 : Math.Max(1, (int)((scroll.Bounds.Width > 0 ? scroll.Bounds.Width - 60 : Width - 60) / 260));
+    internal void Rebuild()
+    {
+        if (preferences) return;
+        Filters();
+        columns = CountColumns();
+        cards.Children.Clear();
+        cards.ColumnDefinitions.Clear();
+        cards.RowDefinitions.Clear();
+        var results = data.Visible(ActiveTag, search.Text?.Trim() ?? "").ToList();
+        if (results.Count == 0)
+        {
+            var empty = new StackPanel { Spacing = 9, HorizontalAlignment = HorizontalAlignment.Center };
+            bool looking = !string.IsNullOrWhiteSpace(search.Text);
+            empty.Children.Add(Art.Icon(looking ? "search" : ActiveTag == null ? "note" : "tag", Sub(night), 42).Pad(0, 45));
+            empty.Children.Add(Txt(looking ? "No matching notes" : ActiveTag == null ? "Room for an idea" : "No notes with this tag", 27, Ink(night), Ui.Page));
+            if (!looking && ActiveTag != null) empty.Children.Add(ActionButton("Choose notes", () => EditTag(ActiveTag), night, false, "tag"));
+            cards.Put(empty);
+            return;
         }
+        for (int i = 0; i < columns; i++) cards.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        for (int i = 0; i < results.Count; i++)
+        {
+            if (i % columns == 0) cards.RowDefinitions.Add(new RowDefinition(data.ListView ? 92 : 228, GridUnitType.Pixel));
+            cards.Put(Card(results[i]), i / columns, i % columns);
+        }
+    }
+
+    Control Card(Note n)
+    {
+        bool list = data.ListView, dark = n.Colour == Palette.Charcoal;
+        var grid = new Grid { Background = Clear };
+        var face = new Border
+        {
+            Background = Paint(Palette.Paper[n.Colour]),
+            CornerRadius = new CornerRadius(14),
+            BorderBrush = Edge(dark),
+            BorderThickness = new Thickness(1),
+            Child = grid,
+            Cursor = new Cursor(StandardCursorType.Hand)
+        }.Pad(8, list ? 5 : 8, 8, list ? 5 : 8);
+        face.PointerEntered += (_, _) => face.BorderBrush = Sub(dark);
+        face.PointerExited += (_, _) => face.BorderBrush = Edge(dark);
+        grid.PointerReleased += (_, e) => { if (!e.Handled && e.InitialPressMouseButton == MouseButton.Left) session.Open(n); };
+        bool bodyOnly = string.IsNullOrWhiteSpace(n.Title) && (n.Heading.Length > 24 || Editor.IsList(n.Body));
+        if (!bodyOnly)
+        {
+            var title = Txt(n.Heading, list ? 17 : 20, Ink(dark), Heading);
+            title.FontWeight = FontWeight.Medium;
+            title.VerticalAlignment = VerticalAlignment.Top;
+            grid.Put(title.Pad(20, 14, list ? 240 : 52));
+        }
+        string text = bodyOnly ? n.Body.Trim() : n.Preview;
+        var preview = Txt(text, list ? 14 : 14.5, Ink(dark));
+        preview.TextWrapping = TextWrapping.Wrap;
+        preview.MaxLines = list ? (bodyOnly ? 2 : 1) : bodyOnly ? 6 : 5;
+        preview.LineHeight = 21;
+        preview.VerticalAlignment = VerticalAlignment.Top;
+        if (n.Formatting?.Count > 0 && text.Length > 0)
+        {
+            int start = n.Body.TrimEnd().Length - text.Length;
+            int end = Math.Min(start + text.Length, start + 800);
+            if (end < n.Body.Length && char.IsLowSurrogate(n.Body[end])) end++;
+            preview.Text = null;
+            foreach (var r in n.Formatting)
+            {
+                int lo = Math.Max(start, r.Start), hi = Math.Min(end, r.Start + r.Length);
+                if (lo >= hi) continue;
+                if (lo > start) preview.Inlines.Add(new Run(n.Body[start..lo]));
+                var run = new Run(n.Body[lo..hi]);
+                if (r.Style.HasFlag(TextStyle.Bold)) run.FontWeight = FontWeight.Bold;
+                if (r.Style.HasFlag(TextStyle.Italic)) run.FontStyle = FontStyle.Italic;
+                if (r.Style.HasFlag(TextStyle.Underline)) run.TextDecorations = TextDecorations.Underline;
+                if (r.Style.HasFlag(TextStyle.Code)) run.FontFamily = Mono;
+                if (r.Style.HasFlag(TextStyle.Subheading)) run.FontSize = 17;
+                preview.Inlines.Add(run); start = hi;
+            }
+            if (start < end) preview.Inlines.Add(new Run(n.Body[start..end]));
+        }
+        grid.Put(preview.Pad(20, bodyOnly ? 17 : list ? 43 : 52, list ? 248 : bodyOnly ? 46 : 18, list ? 8 : 48));
+        var pin = Tool("pin", n.Pinned ? "Unpin" : "Pin on top", () => session.Pin(n), dark, 32, n.Pinned);
+        var actions = Row();
+        if (!list) { pin.VerticalAlignment = VerticalAlignment.Top; grid.Put(pin.Right().Pad(0, 11, 12)); }
+        var tag = n.Tags.Count == 0 ? Tool("tag", "Add tags", () => Assign(this, n), dark) :
+            Btn(Row(Art.Icon("tag", Ink(dark), 15), Txt(n.Tags[0] + (n.Tags.Count > 1 ? " +" + (n.Tags.Count - 1) : ""), 12, Ink(dark)).Pad(5)),
+            "Edit tags", () => Assign(this, n), h: 28);
+        tag.MaxWidth = list ? 99 : 125;
+        if (n.Tags.Count > 0) { tag.Background = Tint(dark); tag.Padding = new Thickness(8, 0); }
+        if (list || n.Tags.Count == 0) actions.Children.Add(tag);
+        if (list) actions.Children.Add(pin);
+        actions.Children.Add(Tool(n.Open ? "desktop" : "out", n.Open ? "Bring to front" : "Pop out", () => session.Open(n), dark, 32, n.Open, 17));
+        actions.Children.Add(Tool("more", "Note options", () => Options(n), dark));
+        actions.VerticalAlignment = list ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+        grid.Put(actions.Right().Pad(0, 0, 12, list ? 0 : 10));
+        Control info = n.Tags.Count == 0 ? Txt(Age(n.Edited), 12.5, Sub(dark)) : list ? null : tag;
+        if (info != null)
+        {
+            info.VerticalAlignment = list ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+            grid.Put(list ? info.Right().Pad(0, 0, 148) : info.Left().Pad(20, 0, 0, n.Tags.Count > 0 ? 12 : 18));
+        }
+        return face;
     }
 }

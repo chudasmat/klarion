@@ -14,11 +14,10 @@ namespace Klarion
         public List<string> Tags { get; set; }
         public long Edited { get; set; }
         public int Colour { get; set; }
-        public int Doodle { get; set; }
+        public List<StyleRange> Formatting { get; set; }
         public int Opacity { get; set; }
         public bool Pinned { get; set; }
         public bool Open { get; set; }
-        public bool Starter { get; set; }
         public double? Left { get; set; }
         public double? Top { get; set; }
         public double Width { get; set; }
@@ -38,7 +37,6 @@ namespace Klarion
         internal void Changed()
         {
             Edited = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            Starter = false;
         }
 
         internal string Heading
@@ -90,12 +88,26 @@ namespace Klarion
         {
             var library = new Library();
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            library.Notes.Add(new Note { Title = "Welcome to Klarion", Starter = true, Doodle = 1,
-                Body = "Click a note to edit it. Pick a colour along the bottom to make it yours.", Edited = now });
-            library.Notes.Add(new Note { Title = "Make it stick", Starter = true, Doodle = 2, Colour = 2,
-                Body = "Pop out as many notes as you like. Use the pin to keep a note on top.", Edited = now });
-            library.Notes.Add(new Note { Title = "Go invisible", Starter = true, Doodle = 3, Colour = 4,
-                Body = "Turn on Invisibility in Settings to hide notes from supported screen recordings.", Edited = now });
+            library.Notes.Add(new Note
+            {
+                Title = "Welcome to Klarion",
+                Body = "Click a note to edit it. Select text and open the three-dot menu to format it.",
+                Edited = now
+            });
+            library.Notes.Add(new Note
+            {
+                Title = "Make it stick",
+                Colour = 2,
+                Body = "Pop out as many notes as you like. Use the pin to keep a note on top.",
+                Edited = now
+            });
+            library.Notes.Add(new Note
+            {
+                Title = "Go invisible",
+                Colour = 4,
+                Body = "Turn on Invisibility in Settings to hide notes from supported screen recordings.",
+                Edited = now
+            });
             return library;
         }
 
@@ -107,7 +119,7 @@ namespace Klarion
                 note.Title = copy.Title;
                 note.Body = copy.Body;
                 note.Colour = copy.Colour;
-                note.Doodle = copy.Doodle;
+                if (copy.Formatting != null) note.Formatting = new List<StyleRange>(copy.Formatting);
                 note.Opacity = copy.Opacity;
                 note.Tags.AddRange(copy.Tags);
             }
@@ -141,7 +153,6 @@ namespace Klarion
                 {
                     if (index < 0) note.Tags.Add(name);
                     else note.Tags[index] = name;
-                    note.Starter = false;
                 }
                 else if (index >= 0) note.Tags.RemoveAt(index);
             }
@@ -168,11 +179,13 @@ namespace Klarion
     internal sealed class Store
     {
         internal readonly string FilePath;
+        readonly string legacy;
         internal bool Recovered { get; private set; }
 
         internal Store(string root)
         {
-            FilePath = Path.Combine(root, "Klarion Notes", "library.json");
+            legacy = Path.Combine(root, "Klarion Notes", "library.json");
+            FilePath = Path.Combine(root, "Klarion 2", "library.json");
         }
 
         private static T Read<T>(string path)
@@ -197,9 +210,10 @@ namespace Klarion
             {
                 if (note == null || String.IsNullOrEmpty(note.Id) || !ids.Add(note.Id) ||
                     note.Title == null || note.Body == null || note.Colour < 0 || note.Colour >= Palette.Count ||
-                    note.Doodle < 0 || note.Doodle > Art.Count || note.Opacity < 20 || note.Opacity > 100)
+                    note.Opacity < 20 || note.Opacity > 100)
                     throw new InvalidDataException("Invalid note.");
                 DateTimeOffset.FromUnixTimeMilliseconds(note.Edited);
+                if (!NoteText.Valid(note)) note.Formatting = null;
                 if (note.Tags == null) note.Tags = new List<string>();
                 if (note.Tags.Any(t => !library.Tags.Contains(t)) || note.Tags.Distinct().Count() != note.Tags.Count)
                     throw new InvalidDataException("Invalid note tags.");
@@ -214,7 +228,16 @@ namespace Klarion
         internal Library Load()
         {
             string backup = FilePath + ".bak";
-            if (!File.Exists(FilePath) && !File.Exists(backup)) return Library.FirstUse();
+            if (!File.Exists(FilePath) && !File.Exists(backup))
+            {
+                if (OperatingSystem.IsWindows() && File.Exists(legacy))
+                {
+                    var copy = ReadLibrary(legacy);
+                    Save(copy);
+                    return copy;
+                }
+                return Library.FirstUse();
+            }
             try { return ReadLibrary(FilePath); }
             catch (Exception)
             {

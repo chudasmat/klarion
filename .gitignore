@@ -1,26 +1,19 @@
-# Build tools, test fixtures and release files
 /build/
 /dist/
-/*.exe
-/Klarion-Windows.zip
+bin/
+obj/
+*.user
 *.pdb
-
-# Local libraries, backups and signing material
-library.json
-library.json.*
+.vs/
+.idea/
+*.suo
+Thumbs.db
+Desktop.ini
+.DS_Store
+library.json*
 notes_data.json
 *.pfx
 *.p12
 *.key
 .env
 .env.*
-!.env.example
-
-# Editor and OS state
-.vs/
-.idea/
-*.user
-*.suo
-Thumbs.db
-Desktop.ini
-.DS_Store

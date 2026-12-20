@@ -1,93 +1,113 @@
-# Klarion
+# Klarion 2.0
 
-Klarion is a Windows sticky notes app built with C# and WPF. Open several notes on your desktop, pin them above other windows and organise them with tags. Notes and preferences stay on your PC. The app works offline without an account.
+Klarion is a desktop sticky notes app for Windows, macOS and Linux. Pin notes beside your work, turn a selection into a checklist, or organise a collection with tags. Notes are stored on your computer. No account or network connection is needed to use the app.
 
-## Build from source
+![Klarion’s library with three starter notes](docs/library.png)
 
-Use PowerShell on 64-bit Windows with .NET Framework 4.8. From the repository root, run the following commands to build and open the app.
+## Platform capabilities
 
-```powershell
-.\build.ps1
-.\dist\Klarion.exe
+**Yes** means the feature is implemented. **Varies** means support depends on the window manager or compositor. **Untested** means the shared code is included in the Mac build, but it still needs verification on a Mac.
+
+| Capability | Windows x64 | macOS Apple Silicon and Intel | Linux x64 |
+| --- | --- | --- | --- |
+| Multiple desktop notes | Yes | Untested | Yes |
+| Pin above other windows | Yes | Untested | Varies |
+| Adjustable opacity | Yes | Untested | Varies |
+| Eight paper colours, including charcoal | Yes | Untested | Yes |
+| Dark mode for the library and settings | Yes | Untested | Yes |
+| Tags, search, sorting and grid or list view | Yes | Untested | Yes |
+| Local notes, backups and restored windows | Yes | Untested | Yes |
+| Bold, italic, underline, subheadings and code | Yes | Untested | Yes |
+| Bullets, numbering and clickable checkboxes | Yes | Untested | Yes |
+| Invisibility during supported screen capture | Windows 10 version 2004 or later | Unavailable | Unavailable |
+| Quick hide | Yes | Untested | Yes |
+
+The 2.0 migration was exercised on Windows and Ubuntu under WSLg. Linux uses Avalonia’s [X11 backend and XWayland](https://docs.avaloniaui.net/docs/platform-specific-guides/linux) by default. Check pinning, placement and transparency on your desktop. The Mac ZIPs were checked for the requested CPU architecture, bundle metadata and executable permissions.
+
+## Installation
+
+Choose the download for your operating system. Each package includes its own .NET runtime.
+
+| System | File | Installation |
+| --- | --- | --- |
+| Windows | `Klarion-Setup.exe` | Run setup for a Start menu entry and an optional desktop shortcut. |
+| Windows portable | `Klarion.exe` | Run directly. It shares the Windows 2.0 library with the installer. |
+| Mac with Apple Silicon | `Klarion-osx-arm64.zip` | Extract and move Klarion.app to Applications. |
+| Mac with Intel | `Klarion-osx-x64.zip` | Extract and move Klarion.app to Applications. |
+| Debian or Ubuntu | `Klarion-linux-amd64.deb` | Run `sudo apt install ./Klarion-linux-amd64.deb` to install desktop dependencies. |
+| Other Linux desktops | `Klarion-linux-x86_64.AppImage` | Run `chmod +x Klarion-linux-x86_64.AppImage` and then `./Klarion-linux-x86_64.AppImage`. |
+
+The Windows downloads are unsigned. Mac builds target macOS 14 or later. They have no Apple Developer ID signature or notarisation, so Gatekeeper may block them. Mac-native packaging also produces a DMG. Linux needs a graphical desktop, ICU, Fontconfig, X11, ICE and SM libraries. If FUSE is unavailable, the AppImage runtime also supports `--appimage-extract` followed by `./squashfs-root/AppRun`.
+
+### Upgrading from Klarion 1.x on Windows
+
+Quit Klarion 1.x first so its last edits are saved. Version 2 installs separately under `%LOCALAPPDATA%\Programs\Klarion 2`. When there is no 2.0 library or backup, the app copies a readable 1.x library from `%LOCALAPPDATA%\Klarion Notes\library.json`. Version 1.x keeps its own files, shortcuts and settings. Later edits in each version stay separate.
+
+Uninstalling 2.0 keeps its library by default. Selecting the deletion option and confirming removes the 2.0 notes, preferences and backups for that Windows account. If 1.x data remains, starting 2.0 again can copy it again.
+
+## Using Klarion
+
+- Select **New note** or open an existing card. Drag the top bar to move a sticky and the corner grip to resize it. Click **×** to put it away without deleting it.
+- The pin keeps a note above ordinary windows. The striped circle adjusts opacity from 20% to 100%. Pick a paper colour along the bottom. In Settings, choose defaults for new notes.
+- Use **+** beside **All notes** to create a tag and choose its members. Select the pencil to rename a tag or remove it without deleting notes. A note can have more than one tag.
+- Open **•••** on a sticky to format the body. Select existing text or start typing with a style active. Select multiple lines to turn them into a list. Press Enter to continue or press Enter on an empty item to finish.
+- Click a checkbox to complete or reopen a task. Click the same list button again to remove the markers. Code uses a fixed-width font and shaded background.
+
+![A charcoal sticky with the formatting toolbar open](docs/sticky.png)
+
+### Keyboard shortcuts
+
+Use Command in place of Ctrl on macOS. Shortcuts apply while a Klarion window has focus.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+N / Ctrl+L | New note / show library |
+| Ctrl+P / Ctrl+W | Pin or unpin / close sticky |
+| Ctrl+F / Ctrl+, | Search / Settings in the library |
+| Ctrl+B / Ctrl+I / Ctrl+U | Bold / italic / underline |
+| Ctrl+Shift+H / Ctrl+Shift+C | Subheading / code |
+| Ctrl+Space | Clear inline formatting |
+| Ctrl+Shift+7 / 8 / 9 | Numbered list / bullets / checklist |
+| Ctrl+Enter | Toggle the current task |
+| Ctrl+Shift+M | Quick hide |
+| Ctrl+S / Ctrl+Q | Save / quit |
+
+### Privacy and storage
+
+**Invisibility** calls [Windows capture exclusion](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity). The app verifies the window flag. Some recording and sharing tools can still capture protected windows. Test your recorder with a harmless note before sharing sensitive information.
+
+**Quick hide** hides the stickies and minimises the library on demand. When you return to the library, choose **Show notes** or use the shortcut again to restore them. It does not detect recording or let you keep reading notes privately during a screen share.
+
+Klarion saves unencrypted JSON locally and keeps the previous save as `library.json.bak`. Close the app before copying or restoring data. Back up both files privately.
+
+| System | Library |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Klarion 2\library.json` |
+| macOS | `~/Library/Application Support/Klarion 2/library.json` |
+| Linux | `$XDG_DATA_HOME/Klarion 2/library.json` or `~/.local/share/Klarion 2/library.json` |
+
+## Building from source
+
+Install the .NET 10 SDK. From the repository root, run
+
+```sh
+dotnet restore Klarion.csproj
+dotnet run --project Klarion.csproj
+dotnet run --project tests/Klarion.Tests.csproj
 ```
 
-The build uses the .NET Framework C# compiler included with Windows. The executable embeds the icon, theme, fonts and font licences. Quit the app with **Ctrl+Q** before replacing a running build.
+The tests open temporary windows on an interactive desktop and use a disposable library. Add `-- --render` to the test command to save UI previews under `build/`.
 
-| Command | Result |
-| --- | --- |
-| `.\build.ps1` | Builds `dist\Klarion.exe` |
-| `.\build.ps1 -TestOnly` | Runs tests without replacing the executable |
-| `.\build.ps1 -Test -Package -Installer` | Builds and tests the app, portable ZIP and Windows installer |
+| Target | Command | Tools |
+| --- | --- | --- |
+| Windows | `./build.ps1 -Test -Installer` | PowerShell on Windows. The script verifies and extracts NSIS 3.13. |
+| Linux | `bash packaging/linux.sh` | Bash, curl, dpkg-deb, squashfs-tools and a verified AppImage runtime |
+| macOS | `python3 packaging/macos.py osx-arm64` or `python3 packaging/macos.py osx-x64` | Python 3. On a Mac, codesign and hdiutil also create an ad-hoc signed app and DMG. |
 
-The first installer build downloads [NSIS](https://nsis.sourceforge.io/Download) 3.13 and verifies the archive's SHA-256 checksum. Tests use disposable libraries and isolated installer paths. The capture test needs an unlocked interactive desktop. It briefly shows two overlapping colour swatches and samples the centre pixel without saving a screenshot.
+Build output stays under `build/`, `bin/`, `obj/` and `dist/`. The [desktop workflow](.github/workflows/desktop.yml) runs tests and uploads build artifacts for manual runs, matching pull requests and v2 tags. Publishing a GitHub Release is a separate step. The Linux script stops if the upstream runtime checksum changes, so verify any replacement before updating the pinned digest.
 
-## Repository layout
+## Components and licences
 
-| Path | Contents |
-| --- | --- |
-| `src/` | Windows UI, notes, tags, local storage and capture controls |
-| `fonts/` | Bundled typefaces and their licences |
-| `installer/` | NSIS installer, uninstaller and packaging tests |
-| `tests/` | Storage, window, typography and screen capture tests |
-| `tools/` | Vector mark and icon generator |
+The UI uses [Avalonia](https://github.com/AvaloniaUI/Avalonia) and [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit), both MIT licensed. The sticky editor applies Klarion’s formatting ranges with a custom line transformer. No commercial Avalonia editor or subscription is required.
 
-Git ignores `build/` for temporary files and `dist/` for release files. Attach `dist\Klarion-Setup.exe` and `dist\Klarion-Windows.zip` to a GitHub release for users who want a ready-to-run download.
-
-## Installation and removal
-
-Run **Klarion-Setup.exe** for a Start menu entry and an optional desktop shortcut. For portable use, download and run **Klarion-portable.exe**.
-
-Setup installs to `%LOCALAPPDATA%\Programs\Klarion`. To update, quit Klarion with **Ctrl+Q** and run the newer installer. The installed and portable versions share the same library for each Windows account.
-
-To remove the app, quit Klarion, then open **Windows Settings → Apps → Installed apps → Klarion → Uninstall**. By default the library stays on your computer. Checking **Delete my notes, tags, settings and local backups** and confirming permanently deletes that account's Klarion library, including its backup, temporary and recovery files. This also removes those notes from the portable version. Silent uninstalls keep the library.
-
-## Working with notes
-
-- Select **New note** or click any saved note to open it on the desktop. Several notes can be open at once. Titles are optional.
-- Drag the top bar to move a note. Drag an edge or the bottom-right corner to resize it.
-- Select the **pin** to keep a note above ordinary windows. Use the striped circle beside it to set opacity from 20% to 100%. The colour dots and smile button change the paper and optional doodle.
-- Click **×** on a note to put it away. The note stays in **My notes**. Use the bin to delete it.
-- Closing the library leaves desktop notes open. Reopen it with the small grid on a note or by launching Klarion again. Closing the last sticky while the library is hidden brings the library back.
-- **Quit Klarion** in Settings or **Ctrl+Q** closes the app. Your open stickies return the next time you launch it.
-- **Remove starter notes** removes the introductory examples you haven't edited.
-
-## Organising notes
-
-- Select **+** beside **All notes**, enter a tag name and check any existing notes that belong in the group. Choose **Create tag**.
-- Select a tag tab to filter the library. **New note** on that tab automatically applies its tag. Search matches tag names, note titles and body text.
-- Use the tag icon on a card or desktop note to assign more tags. A note can appear in several tabs. Edits appear everywhere.
-- Select the pencil on the active tab to rename the tag, change its members or remove the tag. Removing a tag keeps all its notes.
-
-## Appearance
-
-Open the gear in the library and switch on **Dark mode** for My notes and Settings. Klarion remembers the choice. Paper colours stay independent of this setting.
-
-Select **Charcoal**, the last of the eight colour dots, for a dark grey sticky with light text. Set **New note colour** in Settings to use it by default.
-
-[Vollkorn](https://fonts.google.com/specimen/Vollkorn) appears in the app name and page headings. Note cards and pop-outs use [Oswald](https://fonts.google.com/specimen/Oswald) for titles and [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) for body text. The three fonts ship under the SIL Open Font License. See the licences for [Vollkorn](fonts/Vollkorn-OFL.txt), [Oswald](fonts/Oswald-OFL.txt) and [Instrument Sans](fonts/InstrumentSans-OFL.txt).
-
-## Invisibility
-
-Choose the gear in the library and enable **Invisibility**. This applies to the library and all existing and future sticky windows. The crossed-out eye indicates that Invisibility is on. You can also choose the default colour, opacity and pin setting for new notes here.
-
-Klarion uses [Windows capture exclusion](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity) on Windows 10 version 2004 or later with desktop composition enabled. Windows can omit protected windows from supported screenshots, recordings and screen shares. Some capture methods can still show notes. **Test your recorder with a harmless note before sharing sensitive information.**
-
-## Keyboard shortcuts
-
-| Keys | Action |
-| --- | --- |
-| Ctrl+N | Create a note |
-| Ctrl+L | Show the library from a sticky |
-| Ctrl+P | Pin or unpin the current sticky |
-| Ctrl+W | Put the current sticky away |
-| Ctrl+S | Save pending edits immediately from a sticky |
-| Ctrl+F | Find a note in the library |
-| Ctrl+, | Open or close Settings from the library |
-| Esc | Leave Settings, clear search or dismiss the current note controls |
-| Ctrl+Q | Quit and remember open windows |
-
-## Local storage
-
-Klarion automatically writes notes, tags and preferences in plain text to `%LOCALAPPDATA%\Klarion Notes\library.json`. Each save replaces the file atomically and retains the previous version in `library.json.bak`. Close Klarion before restoring a manual backup. Invisibility only affects screen capture.
-
-A fresh Windows profile starts with three built-in examples. Anyone using the same Windows account on the same PC shares that account's notes. Keep your data folder and backups private.
+Vollkorn, Instrument Sans and Oswald are bundled under the SIL Open Font License. See [font licences](fonts/) and [third-party notices](notices/).

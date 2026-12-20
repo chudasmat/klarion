@@ -47,7 +47,7 @@ try {
             if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash .\dist\Klarion.exe).Hash) {
                 throw 'Installed executable differs from the app.'
             }
-            if ((Get-ItemProperty -LiteralPath $key).DisplayName -ne 'Klarion') { throw 'Missing uninstall registration.' }
+            if ((Get-ItemProperty -LiteralPath $key).DisplayName -ne 'Klarion 2') { throw 'Missing uninstall registration.' }
             foreach ($link in 'Menu.lnk','Desktop.lnk') {
                 $path = Join-Path $dir $link
                 $expected = $link -eq 'Menu.lnk' -or $optIn
