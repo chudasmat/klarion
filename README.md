@@ -35,7 +35,7 @@ Git ignores `build/` for temporary files and `dist/` for release files. Attach `
 
 ## Installation and removal
 
-Run **Klarion-Setup.exe** for a Start menu entry and an optional desktop shortcut. For portable use, extract **Klarion-Windows.zip** and run **Klarion.exe**.
+Run **Klarion-Setup.exe** for a Start menu entry and an optional desktop shortcut. For portable use, download and run **Klarion-portable.exe**.
 
 Setup installs to `%LOCALAPPDATA%\Programs\Klarion`. To update, quit Klarion with **Ctrl+Q** and run the newer installer. The installed and portable versions share the same library for each Windows account.
 
