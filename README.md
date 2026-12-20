@@ -1,5 +1,8 @@
 # Klarion
 
+> [!NOTE]
+> **Using macOS or Linux?** [Download Klarion 2.0 Beta 1](https://github.com/chudasmat/klarion/releases/tag/v2.0.0-beta.1) for Apple Silicon or Intel Macs, or choose the AppImage or Debian package for Linux x64. The [stable release](https://github.com/chudasmat/klarion/releases/tag/stable) is for Windows.
+
 Klarion is a Windows sticky notes app built with C# and WPF. Open several notes on your desktop, pin them above other windows and organise them with tags. Notes and preferences stay on your PC. The app works offline without an account.
 
 ## Build from source
