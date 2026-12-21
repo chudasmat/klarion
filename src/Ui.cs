@@ -136,6 +136,12 @@ namespace Klarion
 
         internal static Grid Field(TextBox input, string placeholder, string hintColour = "Hint")
         {
+            return Field(input, placeholder, hintColour, () => input.Text.Length > 0);
+        }
+
+        internal static Grid Field(System.Windows.Controls.Primitives.TextBoxBase input, string placeholder,
+            string hintColour, Func<bool> hasText)
+        {
             AutomationProperties.SetName(input, placeholder);
             var grid = new Grid();
             var hint = Text(placeholder, input.FontSize, hintColour);
@@ -145,8 +151,8 @@ namespace Klarion
             hint.Margin = new Thickness(2, 0, 0, 0);
             hint.VerticalAlignment = input.VerticalContentAlignment;
             hint.IsHitTestVisible = false;
-            hint.Visibility = input.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
-            input.TextChanged += delegate { hint.Visibility = input.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible; };
+            hint.Visibility = hasText() ? Visibility.Collapsed : Visibility.Visible;
+            input.TextChanged += delegate { hint.Visibility = hasText() ? Visibility.Collapsed : Visibility.Visible; };
             grid.Children.Add(hint);
             grid.Children.Add(input);
             return grid;

@@ -26,6 +26,7 @@ namespace Klarion
                 Ui.Initialise();
                 CaptureTest();
                 LibraryTest();
+                FormattingTest();
                 TagsTest();
                 WindowTest();
                 app.Shutdown();
@@ -88,7 +89,7 @@ namespace Klarion
             var another = data.Notes[1];
             data.SaveTag(null, "Work", new HashSet<Note> { note, another });
             data.SaveTag(null, "Ideas", new HashSet<Note> { note });
-            Check(!note.Starter && data.Visible("Ideas", "").Single() == note &&
+            Check(data.Visible("Ideas", "").Single() == note &&
                 data.Visible("Work", "ideas").Single() == note && data.Visible(null, "").Count() == 3,
                 "One note in multiple tabs, searchable by tag without duplicates");
             Check(data.TagError("WORK") != null && data.TagError("  ") != null &&
@@ -107,7 +108,7 @@ namespace Klarion
                 reopened.Visible("Ideas", "").Count() == 2 && reopened.Notes.All(n => !n.Tags.Contains("Studio")),
                 "Tag deletion retains notes and remaining memberships across restarts");
             var second = NewStore().Load();
-            Check(second.Tags.Count == 0 && second.Notes.All(n => n.Starter) &&
+            Check(second.Tags.Count == 0 && second.Notes.Count == 3 &&
                 !second.Notes.Any(n => reopened.Notes.Any(other => other.Id == n.Id)),
                 "A separate data folder starts with independent example notes");
         }
@@ -138,6 +139,20 @@ namespace Klarion
                 "Sticky editor uses Oswald and Instrument Sans");
             Check(session.Windows.Count == 2 && session.Windows[a].Topmost && !session.Windows[b].Topmost &&
                 session.Windows[b].Opacity == 0.65 && !Double.IsNaN(session.Windows[a].Left), "Independent desktop notes");
+            var editor = Find<NoteEditor>(session.Windows[a]);
+            var more = Descendants<Button>(session.Windows[a]).Single(x => Equals(x.ToolTip, "Format text"));
+            editor.SelectAll();
+            more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render();
+            var bold = Descendants<Button>(editor.Toolbar).First();
+            bold.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(editor.Toolbar.IsVisible && editor.Selection.Text.Trim() == a.Body &&
+                a.Formatting.Single().Style == TextStyle.Bold, "Three-dot toolbar formats the selection");
+            editor.Format(TextStyle.Code);
+            Check(editor.Undo() && a.Formatting.Single().Style == TextStyle.Bold, "Undo code in one step");
+            Check(((SolidColorBrush)editor.Background).Color.A == 0,
+                "Rich editor shows the note paper");
+            ListTest(session.Windows[b], b);
             session.Board.ShowSettings();
             Render();
             var light = session.Board.Background;
@@ -166,6 +181,12 @@ namespace Klarion
             Check(!dialog.Run() && protectedDialog && data.Tags.Count == 0, "Tag editor honours Invisibility and cancellation");
             session.New();
             Render();
+            var fresh = data.Notes.First();
+            var freshEditor = Find<NoteEditor>(session.Windows[fresh]);
+            freshEditor.ToggleList(ListKind.Tasks);
+            freshEditor.Selection.Text = "Finish";
+            freshEditor.ToggleTask(freshEditor.CaretPosition.Paragraph);
+            Check(fresh.Body == "☑ Finish", "Type and complete the first task in a new note");
             LayoutTest(session);
             uint actual;
             Check(session.Windows.Values.Cast<Window>().Concat(new[] { session.Board }).All(w =>
@@ -187,6 +208,12 @@ namespace Klarion
             Check(restart.Windows.Count == 2 && restart.Windows.Values.Count(w => w.Topmost) == 1 &&
                 restart.Windows.Values.All(w => Desktop.GetWindowDisplayAffinity(Desktop.Handle(w), out actual)
                     && actual == Desktop.Exclude), "Restore open, pinned and hidden notes");
+            var reopened = Find<NoteEditor>(restart.Windows.Single(x => x.Key.Id == a.Id).Value);
+            reopened.SelectAll();
+            Check(Equals(reopened.Selection.GetPropertyValue(Control.FontWeightProperty), FontWeights.Bold),
+                "Sticky retains its formatting after an app restart");
+            Check(restart.Windows.Keys.Single(n => n.Id == fresh.Id).Body == "☑ Finish",
+                "Completed task survives an app restart");
             Check(restart.Invisibility(false), "Disable Invisibility for all windows");
             restart.Quitting = true;
             foreach (var w in restart.Windows.Values) w.Close();

@@ -15,12 +15,11 @@ namespace Klarion
         readonly Note note;
         readonly Session session;
         readonly Border paper = new Border { CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1) };
-        readonly Button pin, shade, face, tags;
-        readonly TextBox title, body;
-        readonly Grid layout = Ui.Rows(42, 0, 0, 0, 42, -1, 46);
-        readonly Grid art = new Grid();
+        readonly Button pin, shade, more, tags;
+        readonly TextBox title;
+        readonly NoteEditor body;
+        readonly Grid layout = Ui.Rows(42, 0, 42, -1, 0, 46);
         readonly Grid opacityRow = Ui.Rows(36);
-        readonly StackPanel stickers = Ui.Row();
         readonly FrameworkElement hidden = Art.Icon("hidden", 15, "PaperTime");
         bool positioned;
 
@@ -77,39 +76,17 @@ namespace Klarion
                 Opacity = note.Opacity / 100d;
                 Edited();
             };
-            layout.Add(stickers.Middle(), 2, 0, 4, 0, 2);
-            stickers.Visibility = Visibility.Collapsed;
-            for (int i = 0; i <= Art.Count; i++)
-            {
-                int choice = i;
-                var option = Ui.Button(i == 0 ? Art.Icon("close") : Art.Doodle(i, 30), Art.Names[i], delegate {
-                    note.Doodle = choice;
-                    if (choice != 0 && Height < 268)
-                    {
-                        Height = 268;
-                        Top = Math.Min(Top, Desktop.WorkArea(Left + 40, Top + 25).Bottom - Height);
-                    }
-                    Options(false);
-                    Edited();
-                }, 35, 34);
-                option.ToolTip = Art.Names[i];
-                stickers.Children.Add(option);
-            }
-            layout.Add(art, 3, 14, 5, 0);
             title = new TextBox { FontFamily = Ui.TitleFont, FontWeight = FontWeights.Medium, FontSize = 22,
                 VerticalContentAlignment = VerticalAlignment.Center, Text = note.Title, IsUndoEnabled = true };
-            body = new TextBox { FontFamily = Ui.BodyFont, FontSize = 15.5, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true,
-                Text = note.Body, VerticalContentAlignment = VerticalAlignment.Top,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            TextBlock.SetLineHeight(body, 22);
-            layout.Add(Ui.Field(title, "Title", "PaperHint"), 4, 15, 0, 15);
-            layout.Add(Ui.Field(body, "Write a note…", "PaperHint"), 5, 15, 0, 13, 4);
+            body = new NoteEditor(note, Edited);
+            layout.Add(Ui.Field(title, "Title", "PaperHint"), 2, 15, 0, 15);
+            layout.Add(Ui.Field(body, "Write a note…", "PaperHint", () => note.Body.Length > 0), 3, 15, 0, 13, 4);
+            layout.Add(body.Toolbar.Middle(), 4, 0, 3, 0, 2);
             title.TextChanged += delegate { note.Title = title.Text; Edited(); };
-            body.TextChanged += delegate { note.Body = body.Text; Edited(); };
             title.PreviewKeyDown += delegate(object s, KeyEventArgs e) {
                 if (e.Key == Key.Return) { FocusBody(); e.Handled = true; }
             };
-            var bottom = layout.Add(new Grid(), 6);
+            var bottom = layout.Add(new Grid(), 5);
             var palette = new Palette(note.Colour, delegate(int choice) {
                 note.Colour = choice;
                 ApplyPaper();
@@ -117,15 +94,15 @@ namespace Klarion
             }, 26);
             bottom.Add(new Viewbox { Child = palette, StretchDirection = StretchDirection.DownOnly }
                 .Left(), 0, 11, 0, 78);
-            face = Ui.Tool("smile", "Choose a doodle", delegate { Options(false); });
+            more = Ui.Tool("more", "Format text", delegate { Options(false); });
+            more.Focusable = false;
             var remove = Ui.Tool("trash", "Delete note", delegate { session.Delete(note, this); }, 30, 17);
-            bottom.Add(Ui.Row(face, remove).Right(), 0, 0, 0, 12);
+            bottom.Add(Ui.Row(more, remove).Right(), 0, 0, 0, 12);
             var grip = new Border { Width = 17, Height = 17, Background = Brushes.Transparent,
                 Child = Art.Icon("resize", 12, "PaperGrip"), VerticalAlignment = VerticalAlignment.Bottom };
             WindowChrome.SetResizeGripDirection(grip, ResizeGripDirection.BottomRight);
             bottom.Add(grip.Right(), 0);
-            RefreshArt();
-            SizeChanged += delegate { Remember(); RefreshArt(); };
+            SizeChanged += delegate { Remember(); };
             LocationChanged += delegate { Remember(); };
             Loaded += delegate { positioned = true; Remember(); };
             Closed += delegate { session.Closed(note); };
@@ -164,21 +141,12 @@ namespace Klarion
         void Options(bool opacity)
         {
             bool showOpacity = opacity && opacityRow.Visibility != Visibility.Visible;
-            bool showArt = !opacity && stickers.Visibility != Visibility.Visible;
+            bool showFormat = !opacity && body.Toolbar.Visibility != Visibility.Visible;
             opacityRow.Visibility = showOpacity ? Visibility.Visible : Visibility.Collapsed;
-            stickers.Visibility = showArt ? Visibility.Visible : Visibility.Collapsed;
+            body.Toolbar.Visibility = showFormat ? Visibility.Visible : Visibility.Collapsed;
             shade.Tint(BackgroundProperty, showOpacity ? "PaperActive" : "#00000000");
-            face.Tint(BackgroundProperty, showArt ? "PaperActive" : "#00000000");
-            RefreshArt();
-        }
-
-        void RefreshArt()
-        {
-            art.Children.Clear();
-            if (note.Doodle == 0 || Height < (opacityRow.Visibility == Visibility.Visible ||
-                stickers.Visibility == Visibility.Visible ? 305 : 268)) return;
-            var b = Ui.Button(Art.Doodle(note.Doodle, 56), "Change doodle", delegate { Options(false); }, 58, 42);
-            art.Add(b.Left(), 0);
+            more.Tint(BackgroundProperty, showFormat ? "PaperActive" : "#00000000");
+            if (showFormat) body.Focus();
         }
 
         void Edited()
@@ -192,7 +160,7 @@ namespace Klarion
             if (e.Key == Key.Escape)
             {
                 if (opacityRow.IsVisible) Options(true);
-                else if (stickers.IsVisible) Options(false);
+                else if (body.Toolbar.IsVisible) Options(false);
                 else FocusBody();
                 e.Handled = true;
             }

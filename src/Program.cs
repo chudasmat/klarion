@@ -10,7 +10,7 @@ using System.Windows.Threading;
 
 [assembly: AssemblyTitle("Klarion")]
 [assembly: AssemblyDescription("Klarion desktop sticky notes")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 
 namespace Klarion
 {
@@ -57,7 +57,7 @@ namespace Klarion
         internal readonly Dictionary<Note, Sticky> Windows = new Dictionary<Note, Sticky>();
         internal Board Board { get; private set; }
         internal bool Quitting;
-        internal string Status { get; private set; }
+
         readonly DispatcherTimer pending = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(330) };
         bool dirty, refresh;
 
@@ -65,7 +65,6 @@ namespace Klarion
         {
             Store = store;
             Data = library;
-            Status = "Saved locally";
             pending.Tick += delegate { Flush(); };
         }
 
@@ -86,7 +85,7 @@ namespace Klarion
             foreach (var note in Data.Notes.Where(n => n.Open).ToArray()) Open(note, true);
             if (!File.Exists(Store.FilePath) || Store.Recovered) Changed(false);
             Board.Rebuild();
-            Board.UpdateStatus();
+            Board.RefreshPrivacy();
             return true;
         }
 
@@ -109,13 +108,6 @@ namespace Klarion
             refresh |= redraw;
             pending.Stop();
             pending.Start();
-            SetStatus("Saving…");
-        }
-
-        void SetStatus(string value)
-        {
-            Status = value;
-            Board.UpdateStatus();
         }
 
         internal bool Flush()
@@ -127,14 +119,12 @@ namespace Klarion
             try { Store.Save(Data); }
             catch (Exception ex)
             {
-                SetStatus("Save failed");
                 if (MessageBox.Show("Couldn't save your notes.\n\n" + ex.Message + "\n\nTry again?",
                     "Klarion", MessageBoxButton.YesNo, MessageBoxImage.Error) == MessageBoxResult.Yes)
                     pending.Start();
                 return false;
             }
             dirty = false;
-            SetStatus("Saved locally");
             return true;
         }
 
@@ -213,7 +203,6 @@ namespace Klarion
         internal void Pin(Note note)
         {
             note.Pinned = !note.Pinned;
-            note.Starter = false;
             Sticky window;
             if (Windows.TryGetValue(note, out window)) window.RefreshPin();
             else if (note.Pinned) { Open(note); return; }
@@ -228,19 +217,6 @@ namespace Klarion
             Data.Notes.Remove(note);
             Sticky window;
             if (Windows.TryGetValue(note, out window)) window.Close();
-            Changed();
-            Flush();
-        }
-
-        internal void ClearStarters()
-        {
-            if (MessageBox.Show(Board, "Remove all unedited starter notes?", "Klarion",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            foreach (var note in Data.Notes.Where(n => n.Starter).ToArray())
-            {
-                Data.Notes.Remove(note);
-                if (Windows.ContainsKey(note)) Windows[note].Close();
-            }
             Changed();
             Flush();
         }
@@ -260,7 +236,7 @@ namespace Klarion
             }
             Data.Invisible = hidden;
             foreach (var w in Windows.Values) w.RefreshPrivacy();
-            Board.UpdateStatus();
+            Board.RefreshPrivacy();
             Changed(false);
             Flush();
             return true;

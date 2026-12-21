@@ -213,7 +213,6 @@ namespace Klarion
             {
                 if (!String.IsNullOrWhiteSpace(input.Text) && !AddTag()) return;
                 data.Tags.AddRange(added);
-                if (!chosen.SetEquals(note.Tags)) note.Starter = false;
                 note.Tags = data.Tags.Where(chosen.Contains).ToList();
             }
             DialogResult = true;

@@ -1,9 +1,11 @@
 # Klarion
 
 > [!NOTE]
-> **Using macOS or Linux?** [Download Klarion 2.0 Beta 1](https://github.com/chudasmat/klarion/releases/tag/v2.0.0-beta.1) for Apple Silicon or Intel Macs, or choose the AppImage or Debian package for Linux x64. The [stable release](https://github.com/chudasmat/klarion/releases/tag/stable) is for Windows.
+> **Using macOS or Linux?** [Download Klarion 2.0 Beta 1](https://github.com/chudasmat/klarion/releases/tag/v2.0.0-beta.1) for Apple Silicon or Intel Macs, or choose the AppImage or Debian package for Linux x64. The [stable release](https://github.com/chudasmat/klarion/releases/latest) is for Windows.
 
 Klarion is a Windows sticky notes app built with C# and WPF. Open several notes on your desktop, pin them above other windows and organise them with tags. Notes and preferences stay on your PC. The app works offline without an account.
+
+[Download the Windows installer](https://github.com/chudasmat/klarion/releases/latest/download/Klarion-Setup.exe) · [Download the portable app](https://github.com/chudasmat/klarion/releases/latest/download/Klarion-Portable.exe)
 
 ## Build from source
 
@@ -31,14 +33,14 @@ The first installer build downloads [NSIS](https://nsis.sourceforge.io/Download)
 | `src/` | Windows UI, notes, tags, local storage and capture controls |
 | `fonts/` | Bundled typefaces and their licences |
 | `installer/` | NSIS installer, uninstaller and packaging tests |
-| `tests/` | Storage, window, typography and screen capture tests |
+| `tests/` | Storage, editor, window, typography and screen capture tests |
 | `tools/` | Vector mark and icon generator |
 
-Git ignores `build/` for temporary files and `dist/` for release files. Attach `dist\Klarion-Setup.exe` and `dist\Klarion-Windows.zip` to a GitHub release for users who want a ready-to-run download.
+Git ignores `build/` for temporary files and `dist/` for release files. Attach `dist\Klarion-Setup.exe` to a GitHub release and publish a copy of `dist\Klarion.exe` as `Klarion-Portable.exe`. The optional `dist\Klarion-Windows.zip` contains the same executable.
 
 ## Installation and removal
 
-Run **Klarion-Setup.exe** for a Start menu entry and an optional desktop shortcut. For portable use, download and run **Klarion-portable.exe**.
+Run **Klarion-Setup.exe** for a Start menu entry and an optional desktop shortcut. For portable use, download and run **Klarion-Portable.exe**.
 
 Setup installs to `%LOCALAPPDATA%\Programs\Klarion`. To update, quit Klarion with **Ctrl+Q** and run the newer installer. The installed and portable versions share the same library for each Windows account.
 
@@ -48,11 +50,32 @@ To remove the app, quit Klarion, then open **Windows Settings → Apps → Insta
 
 - Select **New note** or click any saved note to open it on the desktop. Several notes can be open at once. Titles are optional.
 - Drag the top bar to move a note. Drag an edge or the bottom-right corner to resize it.
-- Select the **pin** to keep a note above ordinary windows. Use the striped circle beside it to set opacity from 20% to 100%. The colour dots and smile button change the paper and optional doodle.
+- Select the **pin** to keep a note above ordinary windows. Use the striped circle beside it to set opacity from 20% to 100%. The colour dots change the paper.
 - Click **×** on a note to put it away. The note stays in **My notes**. Use the bin to delete it.
 - Closing the library leaves desktop notes open. Reopen it with the small grid on a note or by launching Klarion again. Closing the last sticky while the library is hidden brings the library back.
 - **Quit Klarion** in Settings or **Ctrl+Q** closes the app. Your open stickies return the next time you launch it.
-- **Remove starter notes** removes the introductory examples you haven't edited.
+
+## Formatting text
+
+Select text in a sticky's body and click **•••** beside the colour palette. The formatting bar stays open so you can combine styles. Click the same style again to turn it off. Press **Esc** to dismiss the bar.
+
+| Control | Shortcut | Effect |
+| --- | --- | --- |
+| **B** | Ctrl+B | Bold |
+| *I* | Ctrl+I | Italic |
+| U | Ctrl+U | Underline |
+| H₂ | Ctrl+Shift+H | Make a selection or the current paragraph a subheading |
+| `</>` | Ctrl+Shift+C | Use a shaded monospace font for inline or multiline code |
+| Bullet points | Ctrl+Shift+8 | Start a bulleted list |
+| Numbered list | Ctrl+Shift+7 | Number items automatically |
+| Checklist | Ctrl+Shift+9 | Add interactive checkboxes |
+| Tₓ | Ctrl+Space | Clear formatting from a selection or the current paragraph |
+
+Use a list button on the current paragraph or select several paragraphs to convert them together. Press **Enter** to continue the list or press **Enter** on an empty item to finish. Select the same list button again to remove the markers.
+
+Click a checkbox in a sticky or press **Ctrl+Enter** on its line to mark a task done or reopen it. Checked tasks stay checked when you close the note or restart Klarion.
+
+Formatting appears directly in the note. Paste imports plain text. Search works across formatting changes, and duplicating a note copies its styles.
 
 ## Organising notes
 
@@ -91,6 +114,6 @@ Klarion uses [Windows capture exclusion](https://learn.microsoft.com/en-us/windo
 
 ## Local storage
 
-Klarion automatically writes notes, tags and preferences in plain text to `%LOCALAPPDATA%\Klarion Notes\library.json`. Each save replaces the file atomically and retains the previous version in `library.json.bak`. Close Klarion before restoring a manual backup. Invisibility only affects screen capture.
+Klarion automatically writes notes, formatting ranges, tags and preferences in plain text to `%LOCALAPPDATA%\Klarion Notes\library.json`. Each save replaces the file atomically and retains the previous version in `library.json.bak`. Close Klarion before restoring a manual backup. Invisibility only affects screen capture.
 
 A fresh Windows profile starts with three built-in examples. Anyone using the same Windows account on the same PC shares that account's notes. Keep your data folder and backups private.

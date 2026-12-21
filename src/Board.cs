@@ -18,16 +18,15 @@ namespace Klarion
         readonly Session session;
         readonly Library data;
         readonly Grid shell = Ui.Rows(54, -1);
-        readonly Grid home = Ui.Rows(82, 52, -1, 46);
+        readonly Grid home = Ui.Rows(82, 52, -1);
         readonly TextBox search = new TextBox { FontSize = 14, VerticalContentAlignment = VerticalAlignment.Center };
         readonly NoteGrid cards = new NoteGrid();
         readonly ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        readonly TextBlock status = Ui.Text("");
         readonly StackPanel filters = Ui.Row();
         readonly StackPanel tools = Ui.Row();
         readonly List<Action> clocks = new List<Action>();
-        readonly Button settings, remove, privacy, maximise;
+        readonly Button settings, privacy, maximise;
         readonly string[] sortNames = { "Last edited", "Title", "Colour" };
         string activeTag;
         Grid preferences;
@@ -82,19 +81,13 @@ namespace Klarion
             home.Add(new Border().Tint(Border.BackgroundProperty, "Dots"), 2);
             home.Add(scroll, 2);
             scroll.Content = cards;
-            cards.Margin = new Thickness(Pad - 9, 14, Pad - 9, 7);
-            var footer = home.Add(new Grid(), 3, Pad, 0, Pad - 4, 4);
-            status.FontSize = 12.5;
-            footer.Add(Ui.Row(Art.Icon("saved", 15, Ui.Muted), status.Space(6)).Left(), 0);
-            remove = Ui.Button(Ui.Text("Remove starter notes", 12.5, Ui.Muted), "Remove starter notes", session.ClearStarters);
-            remove.Padding = new Thickness(6, 0, 6, 0);
-            footer.Add(remove.Right(), 0);
+            cards.Margin = new Thickness(Pad - 9, 14, Pad - 9, 14);
             PreviewKeyDown += Shortcuts;
             var refreshTime = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
             refreshTime.Tick += delegate { if (IsVisible) foreach (var update in clocks) update(); };
             refreshTime.Start();
             ready = true;
-            UpdateStatus();
+            RefreshPrivacy();
             Rebuild();
         }
 
@@ -120,10 +113,8 @@ namespace Klarion
             return border;
         }
 
-        internal void UpdateStatus()
+        internal void RefreshPrivacy()
         {
-            status.Text = session.Status + (data.Invisible ? "    ·    Invisibility on" : "");
-            status.Tint(TextBlock.ForegroundProperty, session.Status == "Save failed" ? "Danger" : Ui.Muted);
             privacy.Visibility = data.Invisible ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -230,7 +221,6 @@ namespace Klarion
         {
             if (!ready) return;
             Toolbar();
-            remove.Visibility = data.Notes.Any(n => n.Starter) ? Visibility.Visible : Visibility.Collapsed;
             cards.Children.Clear();
             clocks.Clear();
             var results = data.Visible(activeTag, search.Text.Trim()).ToList();
@@ -243,7 +233,7 @@ namespace Klarion
                 string hint = searching ? "Try a different word or clear the search." :
                     activeTag != null ? "Create a note here or choose existing notes to tag." : "Choose New note or press Ctrl+N to get started.";
                 var empty = Ui.Rows(70, 40, 28, 46);
-                empty.Add(Art.Doodle(5, 78).Middle(), 0);
+                empty.Add(Art.Icon(searching ? "search" : activeTag != null ? "tag" : "note", 44, Ui.Muted).Middle(), 0);
                 empty.Add(Ui.PageTitle(title, 28).Middle(), 1);
                 empty.Add(Ui.Text(hint, 14, Ui.Muted).Middle(), 2);
                 if (!searching && activeTag != null)
@@ -251,13 +241,13 @@ namespace Klarion
                 cards.Children.Add(empty);
             }
             cards.SingleColumn = data.ListView || results.Count == 0;
-            cards.ItemHeight = results.Count == 0 ? 190 : data.ListView ? 94 : 264;
+            cards.ItemHeight = results.Count == 0 ? 190 : data.ListView ? 94 : 228;
             cards.InvalidateMeasure();
         }
 
         Button Card(Note note)
         {
-            bool list = data.ListView, doodle = note.Doodle > 0;
+            bool list = data.ListView;
             var grid = new Grid();
             var face = Ui.Button(grid, note.Heading, delegate { session.Open(note); }, Double.NaN, Double.NaN);
             Theme.Apply(face, note.Colour == Palette.Charcoal);
@@ -265,26 +255,22 @@ namespace Klarion
             face.VerticalAlignment = VerticalAlignment.Stretch;
             face.Margin = new Thickness(9, list ? 5 : 9, 9, list ? 5 : 9);
             face.Background = Ui.Brush(Palette.Paper[note.Colour]);
-            if (doodle)
-            {
-                var art = Art.Doodle(note.Doodle, list ? 52 : 73);
-                art.VerticalAlignment = list ? VerticalAlignment.Center : VerticalAlignment.Top;
-                grid.Add(art, 0, 18, list ? 0 : 18);
-            }
-            double left = list && doodle ? 86 : 21;
-            bool paragraph = String.IsNullOrWhiteSpace(note.Title) && note.Heading.Length > 24;
+            const double left = 21;
+            bool paragraph = String.IsNullOrWhiteSpace(note.Title) &&
+                (note.Heading.Length > 24 || NoteText.StartsWithList(note));
             var heading = Ui.Heading(note.Heading, list ? 17 : 20);
             heading.VerticalAlignment = VerticalAlignment.Top;
-            double y = list ? 13 : doodle ? 78 : 17;
-            if (!paragraph) grid.Add(heading, 0, left, y, list ? 225 : doodle ? 17 : 53);
-            var body = Ui.Text(paragraph ? note.Body.Trim() : note.Preview, list ? 14 : 14.5, "PaperText");
+            double y = list ? 13 : 17;
+            if (!paragraph) grid.Add(heading, 0, left, y, list ? 225 : 53);
+            var body = Ui.Text("", list ? 14 : 14.5, "PaperText");
+            NoteText.Preview(note, body, paragraph ? note.Body.Trim() : note.Preview);
             body.TextWrapping = list && !paragraph ? TextWrapping.NoWrap : TextWrapping.Wrap;
             body.LineHeight = 21;
             body.VerticalAlignment = VerticalAlignment.Top;
             body.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-            body.MaxHeight = list ? (paragraph ? 44 : 22) : doodle ? 116 : 176;
+            body.MaxHeight = list ? (paragraph ? 44 : 22) : 126;
             grid.Add(body, 0, left, y + (paragraph ? 0 : list ? 29 : 36),
-                list ? 225 : paragraph && !doodle ? 52 : 20, list ? 8 : 48);
+                list ? 225 : paragraph ? 52 : 20, list ? 8 : 48);
             var time = Ui.Text("", 12.5, "PaperTime");
             Action update = delegate { time.Text = Ui.Time(note.Edited); };
             clocks.Add(update);
